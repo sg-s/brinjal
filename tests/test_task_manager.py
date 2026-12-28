@@ -17,11 +17,7 @@ async def task_manager():
     yield manager
     # Cleanup: stop the manager if it was started
     if manager._worker_tasks:
-        try:
-            await manager.stop()
-        except asyncio.CancelledError:
-            # This is expected when stopping the worker loop
-            pass
+        await manager.stop()
 
 
 @pytest.fixture
@@ -53,16 +49,42 @@ async def test_start_worker_loop(task_manager):
 
 @pytest.mark.asyncio
 async def test_stop_worker_loop(task_manager):
-    """Test stopping the worker loop"""
+    """Test stopping the worker loop completes without raising"""
     await task_manager.start()
     assert task_manager._worker_tasks
 
-    try:
-        await task_manager.stop()
-        assert task_manager._worker_tasks == []
-    except asyncio.CancelledError:
-        # This is expected when stopping the worker loop
-        assert task_manager._worker_tasks == []
+    await task_manager.stop()
+    assert task_manager._worker_tasks == []
+    assert task_manager._recurring_task is None
+
+
+@pytest.mark.asyncio
+async def test_stop_is_idempotent(task_manager):
+    """stop() must be safe before start() and safe to call repeatedly"""
+    # Before start(): a no-op that must not raise
+    await task_manager.stop()
+    assert task_manager._worker_tasks == []
+    assert task_manager._recurring_task is None
+
+    await task_manager.start()
+    await task_manager.stop()
+    await task_manager.stop()
+    assert task_manager._worker_tasks == []
+    assert task_manager._recurring_task is None
+
+
+@pytest.mark.asyncio
+async def test_stop_propagates_external_cancellation(task_manager):
+    """Cancelling the caller mid-stop must surface CancelledError"""
+    await task_manager.start()
+    stopper = asyncio.create_task(task_manager.stop())
+    # Yield once so stop() runs until it suspends awaiting the workers
+    await asyncio.sleep(0)
+    assert not stopper.done()
+
+    stopper.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await stopper
 
 
 @pytest.mark.asyncio
@@ -296,12 +318,9 @@ async def test_task_manager_restart(task_manager):
     await task_manager.start()
     assert task_manager._worker_tasks
 
-    try:
-        await task_manager.stop()
-        assert task_manager._worker_tasks == []
-    except asyncio.CancelledError:
-        # This is expected when stopping the worker loop
-        assert task_manager._worker_tasks == []
+    await task_manager.stop()
+    assert task_manager._worker_tasks == []
+    assert task_manager._recurring_task is None
 
     await task_manager.start()
     assert task_manager._worker_tasks

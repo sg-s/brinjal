@@ -1,6 +1,5 @@
 """Tests for task pruning functionality."""
 
-import asyncio
 from datetime import datetime, timedelta
 
 import pytest
@@ -16,11 +15,7 @@ async def task_manager():
     manager = TaskManager()
     await manager.start()
     yield manager
-    try:
-        await manager.stop()
-    except asyncio.CancelledError:
-        # This is expected when stopping the task manager
-        pass
+    await manager.stop()
 
 
 class TestTaskPruning:

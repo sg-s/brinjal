@@ -124,11 +124,7 @@ class TestErrorHandling:
             )  # Backward compatibility
 
             # Stop the manager
-            try:
-                await manager.stop()
-            except asyncio.CancelledError:
-                # Expected when stopping the manager
-                pass
+            await manager.stop()
 
         asyncio.run(run_test())
 

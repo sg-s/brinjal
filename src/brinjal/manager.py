@@ -70,7 +70,14 @@ class TaskManager:
             self._recurring_task = asyncio.create_task(self._recurring_scheduler())
 
     async def stop(self):
-        """Stop the worker loops"""
+        """Stop the worker loops and the recurring scheduler.
+
+        Idempotent: safe to call repeatedly or before start(), and start()
+        may be called again after a stop. Cancellation the manager
+        initiates against its own internals (self-initiated cancellation)
+        is not propagated to the caller; if the caller is itself being
+        cancelled, that external cancellation still propagates.
+        """
         # Stop all worker tasks
         if self._worker_tasks:
             for worker_task in self._worker_tasks:
@@ -82,11 +89,12 @@ class TaskManager:
 
         if self._recurring_task:
             self._recurring_task.cancel()
-            try:
-                await self._recurring_task
-            except asyncio.CancelledError:
-                self._recurring_task = None
-                raise
+            # Self-initiated cancellation: the scheduler's CancelledError is
+            # the expected outcome of stopping, so capture it via gather
+            # instead of propagating it. External cancellation of the caller
+            # still propagates out of this gather.
+            await asyncio.gather(self._recurring_task, return_exceptions=True)
+            self._recurring_task = None
 
     async def _worker_loop(self, worker_id: str):
         """Background worker that processes tasks"""

@@ -16,11 +16,7 @@ async def task_manager():
     manager = TaskManager()
     await manager.start()
     yield manager
-    try:
-        await manager.stop()
-    except asyncio.CancelledError:
-        # Handle cancellation gracefully during teardown
-        pass
+    await manager.stop()
 
 
 @pytest.fixture
