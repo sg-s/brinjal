@@ -1,5 +1,6 @@
 """Task routing endpoints"""
 
+import logging
 import re
 from pathlib import Path
 from typing import Dict, Optional, Type, Union, get_args, get_origin
@@ -20,6 +21,8 @@ from pydantic import BaseModel, create_model
 from ..manager import task_manager
 from ..registry import TaskRegistry, registry
 from ..task import ExampleCPUTask, ExampleIOTask, Task
+
+logger = logging.getLogger(__name__)
 
 # Get the static directory path for serving files
 static_path = Path(__file__).parent / "static"
@@ -366,9 +369,10 @@ async def delete_all_completed_tasks():
         }
 
     except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Internal server error: {str(e)}"
-        ) from None
+        # Exception text stays in server logs; clients get a stable generic
+        # detail (sg-s/tubearchivist-hr#91).
+        logger.exception("Failed to delete completed tasks: %s", e)
+        raise HTTPException(status_code=500, detail="Internal server error") from None
 
 
 @router.delete("/{task_id}")
@@ -392,10 +396,10 @@ async def delete_task(task_id: str):
         # Re-raise HTTP exceptions as-is
         raise
     except Exception as e:
-        # Log unexpected errors and return a generic error
-        raise HTTPException(
-            status_code=500, detail=f"Internal server error: {str(e)}"
-        ) from None
+        # Log unexpected errors and return a generic error; exception text
+        # stays in server logs (sg-s/tubearchivist-hr#91).
+        logger.exception("Failed to delete task %s: %s", task_id, e)
+        raise HTTPException(status_code=500, detail="Internal server error") from None
 
 
 @router.post("/recurring/{task_type}")
